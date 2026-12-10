@@ -2,34 +2,81 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { supabase, hasSupabase } from './supabase'
 
 // Everything is saved on this device first, then copied to Supabase when signed in.
+// Anything that hasn't reached Supabase yet is marked "_pending" and kept safe until it does,
+// so nothing can disappear if the internet or Supabase has a hiccup.
 const LOCAL_KEY = 'acorn-v1'
+const GONE_KEY = 'acorn-deleted-v1'
 const TABLE = 'acorn_items'
 const StoreContext = createContext(null)
 
-function loadLocal() {
+function loadLocal(key, fallback) {
   try {
-    const saved = JSON.parse(localStorage.getItem(LOCAL_KEY))
+    const saved = JSON.parse(localStorage.getItem(key))
     if (Array.isArray(saved)) return saved
   } catch {
     // ignore broken local data
   }
-  return []
+  return fallback
 }
 
 // Supabase sends times as "17:00:00"; the app uses "17:00".
 const clean = ({ user_id, ...r }) => ({ ...r, notes: r.notes || '', due_time: r.due_time ? r.due_time.slice(0, 5) : null })
+// What gets sent to Supabase (no local-only fields).
+const toRow = ({ _pending, ...r }, userId) => ({ ...r, user_id: userId })
 
 export function StoreProvider({ session, children }) {
-  const [items, setItems] = useState(loadLocal)
+  const [items, setItems] = useState(() => loadLocal(LOCAL_KEY, []))
+  const [gone, setGone] = useState(() => loadLocal(GONE_KEY, [])) // deletions not yet sent
   const [loading, setLoading] = useState(Boolean(session))
+  const [syncError, setSyncError] = useState('')
   const userId = session?.user?.id
   const itemsRef = useRef(items)
   itemsRef.current = items
+  const goneRef = useRef(gone)
+  goneRef.current = gone
 
-  useEffect(() => {
-    localStorage.setItem(LOCAL_KEY, JSON.stringify(items))
-  }, [items])
+  useEffect(() => localStorage.setItem(LOCAL_KEY, JSON.stringify(items)), [items])
+  useEffect(() => localStorage.setItem(GONE_KEY, JSON.stringify(gone)), [gone])
 
+  const markSynced = (id, updatedAt) =>
+    setItems((list) => list.map((r) => (r.id === id && r.updated_at === updatedAt ? { ...r, _pending: false } : r)))
+
+  const push = useCallback(
+    async (item) => {
+      if (!supabase || !userId) return
+      const { error } = await supabase.from(TABLE).upsert(toRow(item, userId))
+      if (error) {
+        console.error(error)
+        setSyncError(error.message)
+      } else {
+        markSynced(item.id, item.updated_at)
+      }
+    },
+    [userId]
+  )
+
+  const pushDelete = useCallback(
+    async (id) => {
+      if (!supabase || !userId) return
+      const { error } = await supabase.from(TABLE).delete().eq('id', id)
+      if (error) {
+        console.error(error)
+        setSyncError(error.message)
+      } else {
+        setGone((g) => g.filter((x) => x !== id))
+      }
+    },
+    [userId]
+  )
+
+  // Send anything that is still waiting (after a failed save, or when coming back online).
+  const retry = useCallback(async () => {
+    if (!supabase || !userId) return
+    setSyncError('')
+    await Promise.all([...itemsRef.current.filter((r) => r._pending).map(push), ...goneRef.current.map(pushDelete)])
+  }, [userId, push, pushDelete])
+
+  // Load from Supabase after signing in, and merge with anything waiting on this device.
   useEffect(() => {
     if (!supabase || !userId) return
     let cancelled = false
@@ -39,47 +86,56 @@ export function StoreProvider({ session, children }) {
       if (cancelled) return
       if (error) {
         console.error(error)
+        setSyncError(error.message)
         setLoading(false)
         return
       }
-      // First sign-in on a device that already has things: copy them up.
+      const server = data.map(clean).filter((r) => !goneRef.current.includes(r.id))
+      const serverIds = new Set(server.map((r) => r.id))
       const local = itemsRef.current
-      if (data.length === 0 && local.length > 0) {
-        await supabase.from(TABLE).insert(local.map((r) => ({ ...r, user_id: userId })))
-        setLoading(false)
-        return
-      }
-      setItems(data.map(clean))
+      const firstTime = data.length === 0 && local.length > 0 && !local.some((r) => r._pending === false)
+      // Keep: everything on the server (newer local edits win) + local things that never made it up.
+      const waiting = local.filter((r) => firstTime || r._pending || r._pending === undefined)
+      const merged = server.map((r) => {
+        const mine = waiting.find((w) => w.id === r.id)
+        return mine && mine.updated_at > r.updated_at ? mine : { ...r, _pending: false }
+      })
+      waiting.forEach((w) => !serverIds.has(w.id) && merged.push({ ...w, _pending: true }))
+      setItems(merged)
       setLoading(false)
+      merged.filter((r) => r._pending).forEach(push)
+      goneRef.current.forEach(pushDelete)
     }
     load()
+    window.addEventListener('online', retry)
     return () => {
       cancelled = true
+      window.removeEventListener('online', retry)
     }
-  }, [userId])
+  }, [userId, push, pushDelete, retry])
 
   const save = useCallback(
     (item) => {
-      const next = { ...item, updated_at: new Date().toISOString() }
+      const next = { ...item, updated_at: new Date().toISOString(), _pending: true }
       setItems((list) => (list.some((r) => r.id === next.id) ? list.map((r) => (r.id === next.id ? next : r)) : [...list, next]))
-      if (supabase && userId) {
-        supabase.from(TABLE).upsert({ ...next, user_id: userId }).then(({ error }) => error && console.error(error))
-      }
+      push(next)
     },
-    [userId]
+    [push]
   )
 
   const remove = useCallback(
     (id) => {
       setItems((list) => list.filter((r) => r.id !== id))
       if (supabase && userId) {
-        supabase.from(TABLE).delete().eq('id', id).then(({ error }) => error && console.error(error))
+        setGone((g) => [...g, id])
+        pushDelete(id)
       }
     },
-    [userId]
+    [userId, pushDelete]
   )
 
-  return <StoreContext.Provider value={{ items, loading, save, remove }}>{children}</StoreContext.Provider>
+  const value = { items, loading, save, remove, syncError, retry, synced: hasSupabase && Boolean(userId) }
+  return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>
 }
 
 export function useStore() {

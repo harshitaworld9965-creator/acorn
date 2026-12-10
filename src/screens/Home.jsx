@@ -21,7 +21,7 @@ function byWhen(a, b) {
 }
 
 export default function Home() {
-  const { items, save, remove } = useStore()
+  const { items, save, remove, syncError, retry } = useStore()
   const [editing, setEditing] = useState(null)
   const [showDone, setShowDone] = useState(false)
   const [openSomeday, setOpenSomeday] = useState(false)
@@ -92,6 +92,18 @@ export default function Home() {
             <p className="muted">{hero.line}</p>
           </div>
         </section>
+
+        {syncError && (
+          <div className="sync-note" role="alert">
+            <p>
+              <b>Couldn't save to the cloud yet.</b> Your things are safe on this device and will be sent once this is fixed.
+              <small>{syncError}</small>
+            </p>
+            <button className="chip" onClick={retry}>
+              Try again
+            </button>
+          </div>
+        )}
 
         <AddBar />
 
