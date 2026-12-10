@@ -17,7 +17,7 @@ function loadLocal() {
 }
 
 // Supabase sends times as "17:00:00"; the app uses "17:00".
-const clean = ({ user_id, ...r }) => ({ ...r, due_time: r.due_time ? r.due_time.slice(0, 5) : null })
+const clean = ({ user_id, ...r }) => ({ ...r, notes: r.notes || '', due_time: r.due_time ? r.due_time.slice(0, 5) : null })
 
 export function StoreProvider({ session, children }) {
   const [items, setItems] = useState(loadLocal)
@@ -94,6 +94,7 @@ export function newItem(fields) {
     kind: 'task',
     urgency: 'now',
     tag: null,
+    notes: '',
     due_date: null,
     due_time: null,
     done_at: null,

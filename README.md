@@ -6,6 +6,8 @@ A gentle to-do app with a little hedgehog. Tasks, reminders and brain-dump thoug
 - 🌤 **Soon:** this week
 - 🌙 **Someday:** no rush, folded away until you look
 
+Every task can have optional **notes** underneath: plain text, • bullets or 1. numbered steps (Enter keeps the list going, Enter on an empty item ends it). Long notes fold away behind "Show more".
+
 Adding a date and time is optional. Anything dated today (or earlier) shows up in **Now** and in **Reminders today**, where 📅 adds it to Google Calendar so your phone can remind you.
 
 ## Run it

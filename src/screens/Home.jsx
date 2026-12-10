@@ -5,6 +5,7 @@ import { todayKey, greeting, formatTime, isPast, calendarLink, dueLabel } from '
 import AddBar from '../components/AddBar'
 import TaskRow from '../components/TaskRow'
 import Cheer from '../components/Cheer'
+import { NotesView } from '../components/Notes'
 import EditSheet from './EditSheet'
 import DoneSheet from './DoneSheet'
 
@@ -229,9 +230,12 @@ function BrainDump({ list, save, remove, onEdit }) {
           {list.map((it) => (
             <li key={it.id}>
               <div className="thought-row">
-                <button className="thought-title" onClick={() => onEdit(it)}>
-                  {it.title}
-                </button>
+                <div className="task-body">
+                  <button className="thought-title" onClick={() => onEdit(it)}>
+                    {it.title}
+                  </button>
+                  <NotesView text={it.notes} clamp />
+                </div>
                 <button className="sort-btn" onClick={() => setSorting(sorting === it.id ? null : it.id)}>
                   {sorting === it.id ? 'Close' : 'Sort ›'}
                 </button>

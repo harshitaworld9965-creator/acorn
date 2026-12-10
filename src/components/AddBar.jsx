@@ -3,6 +3,7 @@ import { useStore, newItem } from '../lib/store'
 import { URGENCY, TAGS } from '../lib/constants'
 import { todayKey } from '../lib/dates'
 import Chips from './Chips'
+import { NotesEditor } from './Notes'
 
 const KINDS = [
   { id: 'task', label: 'Task' },
@@ -19,6 +20,8 @@ export default function AddBar() {
   const [withDate, setWithDate] = useState(false)
   const [date, setDate] = useState(todayKey())
   const [time, setTime] = useState('')
+  const [withNotes, setWithNotes] = useState(false)
+  const [notes, setNotes] = useState('')
   const [flash, setFlash] = useState('')
   const input = useRef(null)
   const open = title.trim().length > 0
@@ -31,6 +34,7 @@ export default function AddBar() {
     save(
       newItem({
         title: t,
+        notes: withNotes ? notes.replace(/\s+$/, '') : '',
         kind,
         urgency: isTask ? urgency : 'someday',
         tag: isTask ? tag : null,
@@ -43,6 +47,8 @@ export default function AddBar() {
     setUrgency('now')
     setTag(null)
     setWithDate(false)
+    setWithNotes(false)
+    setNotes('')
     setTime('')
     setDate(todayKey())
     setFlash(isTask ? 'Added 🌰' : 'Saved in the brain dump')
@@ -92,6 +98,19 @@ export default function AddBar() {
             </>
           )}
           {kind === 'thought' && <span className="hint">Thoughts wait in the brain dump until you sort them.</span>}
+          {!withNotes && (
+            <button type="button" className="chip ghost" onClick={() => setWithNotes(true)}>
+              + Notes
+            </button>
+          )}
+          {withNotes && (
+            <div className="add-notes">
+              <NotesEditor value={notes} onChange={setNotes} autoFocus />
+              <button type="button" className="link-btn small" onClick={() => (setWithNotes(false), setNotes(''))}>
+                Remove notes
+              </button>
+            </div>
+          )}
         </div>
       )}
     </form>

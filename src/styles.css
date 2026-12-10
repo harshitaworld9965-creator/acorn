@@ -87,11 +87,14 @@ ul { list-style: none; padding: 0; }
 .task.u-soon { --edge: var(--sun); }
 .task.u-someday { --edge: var(--moon); }
 .task.is-leaving { opacity: 0; transform: translateX(24px) scale(0.98); }
+.task { align-items: flex-start; }
+.task .tick, .task .tags { margin-top: 4px; }
 .tick { width: 34px; height: 34px; border-radius: 50%; flex: none; display: grid; place-items: center; }
 .tick svg { width: 26px; height: 26px; border-radius: 50%; border: 2px solid #e3cfc2; fill: none; stroke: transparent; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; transition: all 0.25s; }
 .tick:hover svg { border-color: var(--peach); stroke: #f3b9a4; }
 .task.is-leaving .tick svg { background: var(--peach); border-color: var(--peach); stroke: #fff; }
-.task-title { flex: 1; min-width: 0; text-align: left; font-size: 15.5px; padding: 6px 0; overflow-wrap: anywhere; }
+.task-body { flex: 1; min-width: 0; padding: 4px 0; }
+.task-title { display: block; width: 100%; min-width: 0; text-align: left; font-size: 15.5px; padding: 6px 0; overflow-wrap: anywhere; }
 .tags { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 .tag { font-size: 12px; font-weight: 700; padding: 5px 10px; border-radius: 999px; white-space: nowrap; }
 .tag-work { background: #e9e4fb; color: #6a58b5; }
@@ -198,3 +201,19 @@ ul { list-style: none; padding: 0; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ---------- Notes under a task ---------- */
+.notes { font-size: 14px; line-height: 1.55; color: #6f5b4f; padding: 2px 0 4px; }
+.notes p + p, .notes p + ul, .notes p + ol, .notes ul + p, .notes ol + p { margin-top: 4px; }
+.notes ul, .notes ol { padding-left: 20px; }
+.notes ul { list-style: disc; }
+.notes ul li::marker { color: var(--peach); }
+.notes ol li::marker { color: var(--peach); font-weight: 700; }
+.notes.is-clamped { max-height: 7.2em; overflow: hidden; }
+.notes.is-cut { -webkit-mask-image: linear-gradient(#000 55%, transparent); mask-image: linear-gradient(#000 55%, transparent); }
+.more-btn { font-size: 12.5px; font-weight: 700; color: var(--peach); padding: 2px 0 4px; }
+.notes-editor { display: flex; flex-direction: column; gap: 8px; }
+.notes-tools { display: flex; gap: 6px; }
+.notes-editor textarea { width: 100%; border: 1.5px solid var(--line); border-radius: 16px; padding: 12px 14px; font: inherit; font-size: 15px; line-height: 1.55; background: #fffaf6; outline: none; resize: none; min-height: 90px; }
+.notes-editor textarea:focus { border-color: var(--peach); }
+.add-notes { width: 100%; display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }

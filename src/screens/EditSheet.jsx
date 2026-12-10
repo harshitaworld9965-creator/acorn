@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import Sheet from '../components/Sheet'
 import Chips from '../components/Chips'
+import { NotesEditor } from '../components/Notes'
 import { useStore } from '../lib/store'
 import { URGENCY, TAGS } from '../lib/constants'
 import { todayKey } from '../lib/dates'
@@ -18,6 +19,7 @@ export default function EditSheet({ item, onClose }) {
   const [tag, setTag] = useState(item.tag)
   const [date, setDate] = useState(item.due_date || '')
   const [time, setTime] = useState(item.due_time || '')
+  const [notes, setNotes] = useState(item.notes || '')
   const [sure, setSure] = useState(false)
 
   function submit(e) {
@@ -26,6 +28,7 @@ export default function EditSheet({ item, onClose }) {
     save({
       ...item,
       title: title.trim(),
+      notes: notes.replace(/\s+$/, ''),
       kind,
       urgency,
       tag: kind === 'task' ? tag : null,
@@ -39,6 +42,10 @@ export default function EditSheet({ item, onClose }) {
     <Sheet title="Edit" onClose={onClose}>
       <form className="stack" onSubmit={submit}>
         <input value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Title" autoFocus />
+        <div className="field">
+          <span>Notes (optional)</span>
+          <NotesEditor value={notes} onChange={setNotes} />
+        </div>
         <div className="field">
           <span>Type</span>
           <Chips label="Type" options={KINDS} value={kind} onChange={setKind} />

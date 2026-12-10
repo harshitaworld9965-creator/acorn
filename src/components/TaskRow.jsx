@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { dueLabel, isPast } from '../lib/dates'
 import { TAGS } from '../lib/constants'
+import { NotesView } from './Notes'
 
 // One to-do. Tick the circle to finish it, tap the words to edit it.
 export default function TaskRow({ item, onDone, onEdit, urgency }) {
@@ -21,9 +22,12 @@ export default function TaskRow({ item, onDone, onEdit, urgency }) {
           <path d="M6 12.5l4 4 8-9" />
         </svg>
       </button>
-      <button className="task-title" onClick={() => onEdit(item)}>
-        {item.title}
-      </button>
+      <div className="task-body">
+        <button className="task-title" onClick={() => onEdit(item)}>
+          {item.title}
+        </button>
+        <NotesView text={item.notes} clamp />
+      </div>
       <span className="tags">
         {due && <span className={`tag due ${past ? 'past' : ''}`}>{past && item.due_time ? `⏰ ${due}` : due}</span>}
         {tag && <span className={`tag tag-${tag.id}`}>{tag.label}</span>}
