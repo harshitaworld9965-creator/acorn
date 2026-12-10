@@ -1,0 +1,93 @@
+import { useState } from 'react'
+import Sheet from '../components/Sheet'
+import Chips from '../components/Chips'
+import { useStore } from '../lib/store'
+import { URGENCY, TAGS } from '../lib/constants'
+import { todayKey } from '../lib/dates'
+
+const KINDS = [
+  { id: 'task', label: 'Task' },
+  { id: 'thought', label: 'Thought' },
+]
+
+export default function EditSheet({ item, onClose }) {
+  const { save, remove } = useStore()
+  const [title, setTitle] = useState(item.title)
+  const [kind, setKind] = useState(item.kind)
+  const [urgency, setUrgency] = useState(item.urgency)
+  const [tag, setTag] = useState(item.tag)
+  const [date, setDate] = useState(item.due_date || '')
+  const [time, setTime] = useState(item.due_time || '')
+  const [sure, setSure] = useState(false)
+
+  function submit(e) {
+    e.preventDefault()
+    if (!title.trim()) return
+    save({
+      ...item,
+      title: title.trim(),
+      kind,
+      urgency,
+      tag: kind === 'task' ? tag : null,
+      due_date: kind === 'task' && date ? date : null,
+      due_time: kind === 'task' && date && time ? time : null,
+    })
+    onClose()
+  }
+
+  return (
+    <Sheet title="Edit" onClose={onClose}>
+      <form className="stack" onSubmit={submit}>
+        <input value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Title" autoFocus />
+        <div className="field">
+          <span>Type</span>
+          <Chips label="Type" options={KINDS} value={kind} onChange={setKind} />
+        </div>
+        {kind === 'task' && (
+          <>
+            <div className="field">
+              <span>How urgent</span>
+              <Chips label="How urgent" options={URGENCY} value={urgency} onChange={setUrgency} />
+            </div>
+            <div className="field">
+              <span>Tag</span>
+              <Chips label="Tag" options={TAGS} value={tag} onChange={setTag} allowNone />
+            </div>
+            <div className="field">
+              <span>Date &amp; time (optional)</span>
+              <div className="date-pick">
+                <input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Date" />
+                <input type="time" value={time} onChange={(e) => setTime(e.target.value)} disabled={!date} aria-label="Time" />
+                {date ? (
+                  <button type="button" className="chip" onClick={() => (setDate(''), setTime(''))}>
+                    Clear
+                  </button>
+                ) : (
+                  <button type="button" className="chip ghost" onClick={() => setDate(todayKey())}>
+                    Today
+                  </button>
+                )}
+              </div>
+            </div>
+          </>
+        )}
+        <button className="btn-primary big">Save</button>
+        {sure ? (
+          <div className="confirm">
+            <span>Delete this for good?</span>
+            <button type="button" className="chip danger" onClick={() => (remove(item.id), onClose())}>
+              Yes, delete
+            </button>
+            <button type="button" className="chip" onClick={() => setSure(false)}>
+              Keep it
+            </button>
+          </div>
+        ) : (
+          <button type="button" className="link-btn" onClick={() => setSure(true)}>
+            Delete
+          </button>
+        )}
+      </form>
+    </Sheet>
+  )
+}
