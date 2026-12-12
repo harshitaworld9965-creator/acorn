@@ -37,6 +37,9 @@ self.addEventListener('push', (e) => {
     self.registration.showNotification(data.title || 'Acorn 🌰', {
       body: data.body || '',
       tag: data.tag,
+            renotify: Boolean(data.tag),
+      silent: false,
+      vibrate: [200, 100, 200],
       icon: '/icons/icon-192.png',
       badge: '/icons/icon-192.png',
       data: { url: data.url || '/' },
