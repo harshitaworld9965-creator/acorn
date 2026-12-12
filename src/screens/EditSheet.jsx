@@ -6,7 +6,7 @@ import { useStore } from '../lib/store'
 import { URGENCY } from '../lib/constants'
 import { CategoryPicker, ExtraFields } from '../components/Pickers'
 import { firstDate } from '../lib/repeat'
-import { todayKey } from '../lib/dates'
+import { todayKey, isTouch } from '../lib/dates'
 
 const KINDS = [
   { id: 'task', label: 'Task' },
@@ -52,7 +52,7 @@ export default function EditSheet({ item, onClose }) {
   return (
     <Sheet title="Edit" onClose={onClose}>
       <form className="stack" onSubmit={submit}>
-        <input value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Title" autoFocus />
+        <input value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Title" autoFocus={!isTouch()} />
         <div className="field">
           <span>Notes (optional)</span>
           <NotesEditor value={notes} onChange={setNotes} />

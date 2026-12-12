@@ -7,7 +7,8 @@
 // It also sends a test notification when you tap "Send a test" in Acorn.
 //
 // Secrets it needs (Supabase → Edge Functions → Secrets):
-//   VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY   from `npx web-push generate-vapid-keys`
+//   ACORN_VAPID_PUBLIC_KEY, ACORN_VAPID_PRIVATE_KEY   from `npx web-push generate-vapid-keys`
+//   (named ACORN_ so they don't replace the VAPID keys another app in this project already uses)
 //   ACORN_CRON_SECRET                     any long random password, also used in push-schedule.sql
 // SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are already there on their own.
 
@@ -23,8 +24,8 @@ const json = (data: unknown, status = 200) =>
 
 webpush.setVapidDetails(
   Deno.env.get('VAPID_SUBJECT') ?? 'mailto:acorn@example.com',
-  Deno.env.get('VAPID_PUBLIC_KEY')!,
-  Deno.env.get('VAPID_PRIVATE_KEY')!,
+  Deno.env.get('ACORN_VAPID_PUBLIC_KEY')!,
+  Deno.env.get('ACORN_VAPID_PRIVATE_KEY')!,
 )
 
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {

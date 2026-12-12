@@ -87,3 +87,6 @@ export function deadlineInfo(item) {
 }
 
 export const shiftDays = (key, from, to) => (key ? addDays(key, daysBetween(from, to)) : null)
+
+// True on phones and tablets (touch screens), where focusing a box pops the keyboard up.
+export const isTouch = () => typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches

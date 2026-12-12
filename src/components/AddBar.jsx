@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { useStore, newItem } from '../lib/store'
 import { URGENCY } from '../lib/constants'
-import { todayKey } from '../lib/dates'
+import { todayKey, isTouch } from '../lib/dates'
 import Chips from './Chips'
 import { NotesEditor } from './Notes'
 import { firstDate } from '../lib/repeat'
@@ -65,7 +65,9 @@ export default function AddBar() {
     setDate(todayKey())
     setFlash(isTask ? 'Added 🌰' : 'Saved in the brain dump')
     setTimeout(() => setFlash(''), 1600)
-    input.current?.focus()
+    // On a laptop the box stays ready for the next one; on a phone or tablet the keyboard closes.
+    if (isTouch()) input.current?.blur()
+    else input.current?.focus()
   }
 
   return (

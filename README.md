@@ -44,7 +44,7 @@ Supabase checks every minute for tasks whose time has arrived and sends a notifi
 1. Make the keys, in a terminal in this folder: `npx web-push generate-vapid-keys`
 2. Put the **public** key in `.env` as `VITE_VAPID_PUBLIC_KEY`, and in Vercel too.
 3. Supabase → Edge Functions → **Deploy a new function** → Via Editor. Name it `acorn-push`, paste `supabase/functions/acorn-push/index.ts`, turn **off** "Verify JWT", and deploy.
-4. Supabase → Edge Functions → **Secrets**: add `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `ACORN_CRON_SECRET` (any long random password).
+4. Supabase → Edge Functions → **Secrets**: add `ACORN_VAPID_PUBLIC_KEY`, `ACORN_VAPID_PRIVATE_KEY` and `ACORN_CRON_SECRET` (any long random password).
 5. Open `supabase/push-schedule.sql`, fill in your project ref and the same `ACORN_CRON_SECRET`, and run it in the SQL Editor.
 
 On iPhone or iPad, Acorn has to be added to the Home Screen first. On Android, installing it works best.
