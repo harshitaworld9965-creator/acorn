@@ -12,7 +12,7 @@ export const addDays = (k, n) => {
   d.setDate(d.getDate() + n)
   return toKey(d)
 }
-const daysBetween = (a, b) => Math.round((fromKey(b) - fromKey(a)) / 86400000)
+export const daysBetween = (a, b) => Math.round((fromKey(b) - fromKey(a)) / 86400000)
 
 export function formatTime(t) {
   if (!t) return ''
