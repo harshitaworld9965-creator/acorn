@@ -4,9 +4,23 @@ export const URGENCY = [
   { id: 'someday', label: 'Someday', emoji: '🌙', hint: 'no rush' },
 ]
 
-export const TAGS = [
+// Work and Home are always there. Any category you make yourself is saved as its own name.
+export const STARTER_CATEGORIES = [
   { id: 'work', label: 'Work' },
   { id: 'home', label: 'Home' },
+]
+
+export const PRIORITY = [
+  { id: 'high', label: 'High', emoji: '🔴' },
+  { id: 'medium', label: 'Medium', emoji: '🟡' },
+  { id: 'low', label: 'Low', emoji: '🟢' },
+]
+
+// "Done" isn't here: ticking the circle is how a task gets done.
+export const STATUS = [
+  { id: 'todo', label: 'To do' },
+  { id: 'doing', label: 'In progress' },
+  { id: 'waiting', label: 'Waiting' },
 ]
 
 export const CHEERS = [

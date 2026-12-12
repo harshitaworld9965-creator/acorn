@@ -1,9 +1,13 @@
 import { useRef, useState } from 'react'
 import { useStore, newItem } from '../lib/store'
-import { URGENCY, TAGS } from '../lib/constants'
+import { URGENCY } from '../lib/constants'
 import { todayKey } from '../lib/dates'
 import Chips from './Chips'
 import { NotesEditor } from './Notes'
+import { firstDate } from '../lib/repeat'
+import { CategoryPicker, ExtraFields } from './Pickers'
+
+const NO_EXTRAS = { priority: null, status: null, deadline: null, repeat: null }
 
 const KINDS = [
   { id: 'task', label: 'Task' },
@@ -22,6 +26,8 @@ export default function AddBar() {
   const [time, setTime] = useState('')
   const [withNotes, setWithNotes] = useState(false)
   const [notes, setNotes] = useState('')
+  const [withMore, setWithMore] = useState(false)
+  const [extras, setExtras] = useState(NO_EXTRAS)
   const [flash, setFlash] = useState('')
   const input = useRef(null)
   const open = title.trim().length > 0
@@ -31,6 +37,9 @@ export default function AddBar() {
     const t = title.trim()
     if (!t) return input.current?.focus()
     const isTask = kind === 'task'
+    const ex = isTask && withMore ? extras : NO_EXTRAS
+    // A repeating task needs a date to count from, so it starts today if none was picked.
+    const dueDate = isTask && withDate ? date : ex.repeat ? firstDate(ex.repeat) : null
     save(
       newItem({
         title: t,
@@ -38,8 +47,9 @@ export default function AddBar() {
         kind,
         urgency: isTask ? urgency : 'someday',
         tag: isTask ? tag : null,
-        due_date: isTask && withDate ? date : null,
+        due_date: dueDate,
         due_time: isTask && withDate && time ? time : null,
+        ...ex,
       })
     )
     setTitle('')
@@ -49,6 +59,8 @@ export default function AddBar() {
     setWithDate(false)
     setWithNotes(false)
     setNotes('')
+    setWithMore(false)
+    setExtras(NO_EXTRAS)
     setTime('')
     setDate(todayKey())
     setFlash(isTask ? 'Added 🌰' : 'Saved in the brain dump')
@@ -80,7 +92,7 @@ export default function AddBar() {
               <span className="divider" aria-hidden="true" />
               <Chips label="How urgent" options={URGENCY} value={urgency} onChange={setUrgency} />
               <span className="divider" aria-hidden="true" />
-              <Chips label="Tag" options={TAGS} value={tag} onChange={setTag} allowNone />
+              <CategoryPicker value={tag} onChange={setTag} />
               <span className="divider" aria-hidden="true" />
               {withDate ? (
                 <span className="date-pick">
@@ -97,11 +109,24 @@ export default function AddBar() {
               )}
             </>
           )}
+          {kind === 'task' && !withMore && (
+            <button type="button" className="chip ghost" onClick={() => setWithMore(true)}>
+              + Priority, deadline, repeat…
+            </button>
+          )}
           {kind === 'thought' && <span className="hint">Thoughts wait in the brain dump until you sort them.</span>}
           {!withNotes && (
             <button type="button" className="chip ghost" onClick={() => setWithNotes(true)}>
               + Notes
             </button>
+          )}
+          {kind === 'task' && withMore && (
+            <div className="add-more">
+              <ExtraFields value={extras} onChange={setExtras} date={withDate ? date : null} />
+              <button type="button" className="link-btn small" onClick={() => (setWithMore(false), setExtras(NO_EXTRAS))}>
+                Remove these
+              </button>
+            </div>
           )}
           {withNotes && (
             <div className="add-notes">

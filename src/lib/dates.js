@@ -72,3 +72,18 @@ export function greeting() {
   if (h >= 17 && h < 22) return 'Good evening'
   return 'Still up'
 }
+
+// Deadline pill: "Overdue, 9 Dec", "Due today", "Due tomorrow", "Due Fri", "Due 20 Dec".
+export function deadlineInfo(item) {
+  if (!item.deadline) return null
+  const diff = daysBetween(todayKey(), item.deadline)
+  const d = fromKey(item.deadline)
+  const dayMonth = d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
+  if (diff < 0) return { text: `Overdue, ${dayMonth}`, level: 'over' }
+  if (diff === 0) return { text: 'Due today', level: 'today' }
+  if (diff === 1) return { text: 'Due tomorrow', level: 'soon' }
+  if (diff < 7) return { text: `Due ${d.toLocaleDateString('en-IN', { weekday: 'short' })}`, level: 'soon' }
+  return { text: `Due ${dayMonth}`, level: '' }
+}
+
+export const shiftDays = (key, from, to) => (key ? addDays(key, daysBetween(from, to)) : null)

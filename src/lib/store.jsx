@@ -1,11 +1,15 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase, hasSupabase } from './supabase'
+import { STARTER_CATEGORIES } from './constants'
+import { nextOccurrence } from './repeat'
+import { shiftDays } from './dates'
 
 // Everything is saved on this device first, then copied to Supabase when signed in.
 // Anything that hasn't reached Supabase yet is marked "_pending" and kept safe until it does,
 // so nothing can disappear if the internet or Supabase has a hiccup.
 const LOCAL_KEY = 'acorn-v1'
 const GONE_KEY = 'acorn-deleted-v1'
+const CATS_KEY = 'acorn-categories-v1'
 const TABLE = 'acorn_items'
 const StoreContext = createContext(null)
 
@@ -20,7 +24,16 @@ function loadLocal(key, fallback) {
 }
 
 // Supabase sends times as "17:00:00"; the app uses "17:00".
-const clean = ({ user_id, ...r }) => ({ ...r, notes: r.notes || '', due_time: r.due_time ? r.due_time.slice(0, 5) : null })
+const clean = ({ user_id, ...r }) => ({
+  priority: null,
+  deadline: null,
+  status: null,
+  repeat: null,
+  next_id: null,
+  ...r,
+  notes: r.notes || '',
+  due_time: r.due_time ? r.due_time.slice(0, 5) : null,
+})
 // What gets sent to Supabase (no local-only fields).
 const toRow = ({ _pending, ...r }, userId) => ({ ...r, user_id: userId })
 
@@ -134,7 +147,88 @@ export function StoreProvider({ session, children }) {
     [userId, pushDelete]
   )
 
-  const value = { items, loading, save, remove, syncError, retry, synced: hasSupabase && Boolean(userId) }
+  // Ticking a task. A repeating one is marked done and the next one appears with its next date.
+  const finish = useCallback(
+    (item) => {
+      const doneAt = new Date().toISOString()
+      if (item.kind === 'task' && item.repeat) {
+        const date = nextOccurrence(item)
+        if (date) {
+          const next = newItem({
+            title: item.title,
+            notes: item.notes,
+            kind: 'task',
+            urgency: item.urgency,
+            tag: item.tag,
+            priority: item.priority,
+            repeat: item.repeat,
+            due_date: date,
+            due_time: item.due_time,
+            deadline: shiftDays(item.deadline, item.due_date || date, date),
+          })
+          save({ ...item, done_at: doneAt, next_id: next.id })
+          save(next)
+          return next
+        }
+      }
+      save({ ...item, done_at: doneAt })
+      return null
+    },
+    [save]
+  )
+
+  // Un-ticking. If ticking it had made the next repeat, that next one is taken away again
+  // (unless you've already done it too).
+  const undoFinish = useCallback(
+    (item) => {
+      const next = item.next_id && itemsRef.current.find((r) => r.id === item.next_id)
+      if (next && !next.done_at) remove(next.id)
+      save({ ...item, done_at: null, next_id: null })
+    },
+    [save, remove]
+  )
+
+  // Categories: Work and Home, any you've made, and any already used on a task.
+  const [madeCats, setMadeCats] = useState(() => loadLocal(CATS_KEY, []))
+  useEffect(() => localStorage.setItem(CATS_KEY, JSON.stringify(madeCats)), [madeCats])
+  const categories = useMemo(() => {
+    const seen = new Set(STARTER_CATEGORIES.map((c) => c.id))
+    const extra = []
+    ;[...madeCats, ...items.map((r) => r.tag)].forEach((name) => {
+      if (name && !seen.has(name.toLowerCase()) && !seen.has(name)) {
+        seen.add(name)
+        seen.add(name.toLowerCase())
+        extra.push({ id: name, label: name })
+      }
+    })
+    return [...STARTER_CATEGORIES, ...extra]
+  }, [madeCats, items])
+  const addCategory = useCallback(
+    (name) => {
+      const label = name.trim().slice(0, 24)
+      if (!label) return null
+      const found = categories.find((c) => c.label.toLowerCase() === label.toLowerCase())
+      if (found) return found.id
+      setMadeCats((list) => [...list, label])
+      return label
+    },
+    [categories]
+  )
+
+  const value = {
+    items,
+    loading,
+    save,
+    remove,
+    finish,
+    undoFinish,
+    categories,
+    addCategory,
+    syncError,
+    retry,
+    userId,
+    synced: hasSupabase && Boolean(userId),
+  }
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>
 }
 
@@ -150,6 +244,11 @@ export function newItem(fields) {
     kind: 'task',
     urgency: 'now',
     tag: null,
+    priority: null,
+    deadline: null,
+    status: null,
+    repeat: null,
+    next_id: null,
     notes: '',
     due_date: null,
     due_time: null,

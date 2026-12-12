@@ -3,7 +3,9 @@ import Sheet from '../components/Sheet'
 import Chips from '../components/Chips'
 import { NotesEditor } from '../components/Notes'
 import { useStore } from '../lib/store'
-import { URGENCY, TAGS } from '../lib/constants'
+import { URGENCY } from '../lib/constants'
+import { CategoryPicker, ExtraFields } from '../components/Pickers'
+import { firstDate } from '../lib/repeat'
 import { todayKey } from '../lib/dates'
 
 const KINDS = [
@@ -20,11 +22,19 @@ export default function EditSheet({ item, onClose }) {
   const [date, setDate] = useState(item.due_date || '')
   const [time, setTime] = useState(item.due_time || '')
   const [notes, setNotes] = useState(item.notes || '')
+  const [extras, setExtras] = useState({
+    priority: item.priority || null,
+    status: item.status || null,
+    deadline: item.deadline || null,
+    repeat: item.repeat || null,
+  })
   const [sure, setSure] = useState(false)
 
   function submit(e) {
     e.preventDefault()
     if (!title.trim()) return
+    const isTask = kind === 'task'
+    const ex = isTask ? extras : { priority: null, status: null, deadline: null, repeat: null }
     save({
       ...item,
       title: title.trim(),
@@ -32,8 +42,9 @@ export default function EditSheet({ item, onClose }) {
       kind,
       urgency,
       tag: kind === 'task' ? tag : null,
-      due_date: kind === 'task' && date ? date : null,
-      due_time: kind === 'task' && date && time ? time : null,
+      due_date: isTask && date ? date : ex.repeat ? firstDate(ex.repeat) : null,
+      due_time: isTask && date && time ? time : null,
+      ...ex,
     })
     onClose()
   }
@@ -57,8 +68,8 @@ export default function EditSheet({ item, onClose }) {
               <Chips label="How urgent" options={URGENCY} value={urgency} onChange={setUrgency} />
             </div>
             <div className="field">
-              <span>Tag</span>
-              <Chips label="Tag" options={TAGS} value={tag} onChange={setTag} allowNone />
+              <span>Category</span>
+              <CategoryPicker value={tag} onChange={setTag} />
             </div>
             <div className="field">
               <span>Date &amp; time (optional)</span>
@@ -76,6 +87,7 @@ export default function EditSheet({ item, onClose }) {
                 )}
               </div>
             </div>
+            <ExtraFields value={extras} onChange={setExtras} date={date || null} />
           </>
         )}
         <button className="btn-primary big">Save</button>

@@ -6,13 +6,22 @@ import AddBar from '../components/AddBar'
 import TaskRow from '../components/TaskRow'
 import Cheer from '../components/Cheer'
 import { NotesView } from '../components/Notes'
+import { pushReady, pushSupported, needsHomeScreen, turnOn as turnOnPush, turnOff as turnOffPush, refresh as refreshPush, sendTest as sendTestPush } from '../lib/push'
 import EditSheet from './EditSheet'
 import DoneSheet from './DoneSheet'
 
-// Things with a date of today (or earlier) count as "Now", whatever they were set to.
-const effectiveUrgency = (it, today) => (it.due_date && it.due_date <= today ? 'now' : it.urgency)
+// Things with a date or deadline of today (or earlier) count as "Now", whatever they were set to.
+const effectiveUrgency = (it, today) =>
+  (it.due_date && it.due_date <= today) || (it.deadline && it.deadline <= today) ? 'now' : it.urgency
 
-// Sort: things with a time first (earliest first), then dated things, then newest added.
+const PRIO_RANK = { high: 0, medium: 1, low: 3 }
+const rank = (it) => PRIO_RANK[it.priority] ?? 2
+
+// Sort: higher priority first, then things with a time (earliest first), then dated things, then newest added.
+function byPriorityThenWhen(a, b) {
+  return rank(a) - rank(b) || byWhen(a, b)
+}
+
 function byWhen(a, b) {
   const ka = `${a.due_date || '9999'} ${a.due_time || '99'}`
   const kb = `${b.due_date || '9999'} ${b.due_time || '99'}`
@@ -21,7 +30,7 @@ function byWhen(a, b) {
 }
 
 export default function Home() {
-  const { items, save, remove, syncError, retry } = useStore()
+  const { items, save, remove, finish: finishItem, syncError, retry } = useStore()
   const [editing, setEditing] = useState(null)
   const [showDone, setShowDone] = useState(false)
   const [openSomeday, setOpenSomeday] = useState(false)
@@ -39,7 +48,7 @@ export default function Home() {
     const open = items.filter((it) => !it.done_at && it.kind === 'task')
     const g = { now: [], soon: [], someday: [] }
     open.forEach((it) => g[effectiveUrgency(it, today)].push(it))
-    Object.values(g).forEach((list) => list.sort(byWhen))
+    Object.values(g).forEach((list) => list.sort(byPriorityThenWhen))
     return g
   }, [items, today])
 
@@ -58,10 +67,10 @@ export default function Home() {
 
   const finish = useCallback(
     (it) => {
-      save({ ...it, done_at: new Date().toISOString() })
-      setCheer({ key: Date.now() })
+      const next = finishItem(it)
+      setCheer(next ? { key: Date.now(), words: `Done! Next one: ${dueLabel(next)} ↻` } : { key: Date.now() })
     },
-    [save]
+    [finishItem]
   )
 
   useReminderNudges(reminders, setCheer)
@@ -187,14 +196,11 @@ function Section({ u, list, onDone, onEdit, empty }) {
 }
 
 function Reminders({ list, onEdit }) {
-  const [alerts, setAlerts] = useState(() => typeof Notification !== 'undefined' && Notification.permission === 'granted')
-  const canAlert = typeof Notification !== 'undefined' && Notification.permission !== 'denied'
-
   return (
     <section className="card">
       <img className="card-art" src="/hedgehog/clock.webp" alt="" />
       <h3>Reminders today</h3>
-      <p className="muted small">Tap 📅 to add one to your calendar, so your phone reminds you.</p>
+      <p className="muted small">{pushReady ? 'Things with a time ping you when it arrives.' : 'Tap 📅 to add one to your calendar, so your phone reminds you.'}</p>
       {list.length === 0 ? (
         <p className="empty">Nothing with a date today.</p>
       ) : (
@@ -216,15 +222,86 @@ function Reminders({ list, onEdit }) {
           })}
         </ul>
       )}
-      {!alerts && canAlert && (
-        <button
-          className="link-btn small"
-          onClick={() => Notification.requestPermission().then((p) => setAlerts(p === 'granted'))}
-        >
-          Ping me while Acorn is open
+      <Notify />
+    </section>
+  )
+}
+
+// Turn real notifications on or off for this device.
+function Notify() {
+  const [state, setState] = useState('checking') // checking | off | on | blocked | busy
+  const [note, setNote] = useState('')
+  const hasNotification = typeof Notification !== 'undefined'
+
+  useEffect(() => {
+    if (!pushReady || !pushSupported) return setState('off')
+    if (Notification.permission === 'denied') return setState('blocked')
+    refreshPush().then((on) => setState(on ? 'on' : 'off'))
+  }, [])
+
+  // Without the Supabase sender set up yet, fall back to nudges while Acorn is open.
+  if (!pushReady) {
+    if (!hasNotification || Notification.permission !== 'default') return null
+    return (
+      <button className="link-btn small" onClick={() => Notification.requestPermission().then(() => setState('off'))}>
+        Ping me while Acorn is open
+      </button>
+    )
+  }
+  if (needsHomeScreen) return <p className="notify-note">To get notifications on iPhone or iPad, add Acorn to your Home Screen first (Share → Add to Home Screen), then open it from there.</p>
+  if (!pushSupported) return <p className="notify-note">This browser can't show notifications.</p>
+  if (state === 'checking') return null
+  if (state === 'blocked') return <p className="notify-note">Notifications are blocked for Acorn. Allow them in this browser's site settings, then reload.</p>
+
+  async function on() {
+    setState('busy')
+    setNote('')
+    try {
+      await turnOnPush()
+      setState('on')
+      setNote('Notifications are on for this device.')
+    } catch (e) {
+      setState(e.message === 'blocked' ? 'blocked' : 'off')
+      if (e.message !== 'blocked' && e.message !== 'not-now') setNote(`Couldn't turn them on: ${e.message}`)
+    }
+  }
+  async function off() {
+    setState('busy')
+    await turnOffPush().catch(() => {})
+    setState('off')
+    setNote('')
+  }
+  async function test() {
+    setNote('Sending…')
+    try {
+      const r = await sendTestPush()
+      setNote(r?.sent ? 'Sent! It should pop up in a moment.' : "Nothing was sent. Try turning notifications off and on again.")
+    } catch (e) {
+      setNote(`The test didn't go through: ${e.message}`)
+    }
+  }
+
+  return (
+    <div className="notify">
+      {state === 'on' ? (
+        <>
+          <p className="notify-on">🔔 On for this device</p>
+          <div className="notify-actions">
+            <button className="chip" onClick={test}>
+              Send a test
+            </button>
+            <button className="link-btn small" onClick={off}>
+              Turn off
+            </button>
+          </div>
+        </>
+      ) : (
+        <button className="chip notify-btn" onClick={on} disabled={state === 'busy'}>
+          🔔 {state === 'busy' ? 'Turning on…' : 'Notify me on this device'}
         </button>
       )}
-    </section>
+      {note && <p className="notify-note">{note}</p>}
+    </div>
   )
 }
 
@@ -286,7 +363,8 @@ function useReminderNudges(reminders, setCheer) {
         due.setHours(h, m, 0, 0)
         if (Date.now() - due.getTime() > 10 * 60 * 1000) return
         setCheer({ key: Date.now(), pose: 'clock', words: `It's time: ${it.title}` })
-        if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        // With push set up, Supabase sends the real notification, so only the hedgehog pops up here.
+        if (!pushReady && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
           try {
             new Notification('Acorn 🌰', { body: it.title, icon: '/icons/icon-192.png' })
           } catch {
