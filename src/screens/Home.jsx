@@ -3,7 +3,7 @@ import { useStore } from '../lib/store'
 import { URGENCY } from '../lib/constants'
 import { todayKey, greeting, formatTime, isPast, calendarLink, dueLabel, daysBetween } from '../lib/dates'
 import AddBar from '../components/AddBar'
-import TaskRow from '../components/TaskRow'
+import TaskList from '../components/TaskList'
 import Cheer from '../components/Cheer'
 import { NotesView } from '../components/Notes'
 import { pushReady, pushSupported, needsHomeScreen, turnOn as turnOnPush, turnOff as turnOffPush, refresh as refreshPush, sendTest as sendTestPush } from '../lib/push'
@@ -127,7 +127,7 @@ export default function Home() {
         <Section u={now} list={groups.now} onDone={finish} onEdit={setEditing} empty="Nothing for right now. Breathe." />
 
         <div className="pair">
-          <Section u={soon} list={groups.soon} onDone={finish} onEdit={setEditing} empty="Nothing for this week yet." />
+          <Section u={soon} list={groups.soon} onDone={finish} onEdit={setEditing} empty="Nothing for this week yet." byDay />
           <section className="sec">
             <div className="sec-head">
               <h2>
@@ -139,11 +139,7 @@ export default function Home() {
               <p className="empty">Nothing parked here.</p>
             ) : openSomeday ? (
               <>
-                <ul className="list">
-                  {groups.someday.map((it) => (
-                    <TaskRow key={it.id} item={it} urgency="someday" onDone={finish} onEdit={setEditing} />
-                  ))}
-                </ul>
+                <TaskList list={groups.someday} section="someday" onDone={finish} onEdit={setEditing} />
                 <button className="link-btn" onClick={() => setOpenSomeday(false)}>
                   Fold away
                 </button>
@@ -181,7 +177,7 @@ export default function Home() {
   )
 }
 
-function Section({ u, list, onDone, onEdit, empty }) {
+function Section({ u, list, onDone, onEdit, empty, byDay = false }) {
   return (
     <section className={`sec sec-${u.id}`}>
       <div className="sec-head">
@@ -193,11 +189,7 @@ function Section({ u, list, onDone, onEdit, empty }) {
       {list.length === 0 ? (
         <p className="empty">{empty}</p>
       ) : (
-        <ul className="list">
-          {list.map((it) => (
-            <TaskRow key={it.id} item={it} urgency={u.id} onDone={onDone} onEdit={onEdit} />
-          ))}
-        </ul>
+        <TaskList list={list} section={u.id} onDone={onDone} onEdit={onEdit} byDay={byDay} />
       )}
     </section>
   )

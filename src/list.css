@@ -1,0 +1,58 @@
+/* ---------- Slim task list: one card per section ---------- */
+.tlist {
+  background: var(--card); border-radius: 20px; box-shadow: 0 4px 16px rgba(170, 110, 80, 0.07);
+  border-left: 4px solid var(--edge, #eee); overflow: hidden; animation: fadeup 0.3s;
+}
+.tlist-now { --edge: var(--peach); }
+.tlist-soon { --edge: var(--sun); }
+.tlist-someday { --edge: var(--moon); }
+
+/* Day headings inside Soon */
+.tblock + .tblock { border-top: 1px solid var(--line); }
+.day-head {
+  font-size: 11.5px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--muted); padding: 12px 16px 2px;
+}
+
+/* One task */
+.trow { display: flex; align-items: flex-start; gap: 10px; padding: 8px 14px 8px 8px; transition: opacity 0.35s, transform 0.35s; }
+.trow + .trow, .tgroup + .trow, .trow + .tgroup, .tgroup + .tgroup { border-top: 1px solid var(--line); }
+.trow.is-leaving { opacity: 0; transform: translateX(24px); }
+.trow.is-leaving .tick svg { background: var(--peach); border-color: var(--peach); stroke: #fff; }
+.trow.is-waiting { opacity: 0.7; }
+.trow .tick { width: 32px; height: 32px; margin-top: 2px; }
+.trow .tick svg { width: 22px; height: 22px; }
+.trow-body { flex: 1; min-width: 0; padding: 5px 0 4px; }
+.trow-title { padding: 0; display: block; width: 100%; text-align: left; font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; }
+.trow-title .prio { margin: 0 7px 2px 0; width: 8px; height: 8px; }
+.trow-meta { display: flex; flex-wrap: wrap; align-items: center; margin-top: 3px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.m-part { display: inline-flex; align-items: center; white-space: nowrap; }
+.m-sep { margin: 0 6px; opacity: 0.6; }
+.m-late { color: #c0603c; }
+.m-deadline.soon { color: #a8721c; }
+.m-deadline.today { color: #c0452c; }
+.m-deadline.over { color: #c0452c; font-weight: 800; }
+.m-status.doing { color: #2f7891; }
+.m-cat { display: inline-flex; align-items: center; gap: 5px; }
+.trow .notes { font-size: 13px; padding-top: 4px; }
+
+/* Category colours as small dots */
+.cdot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+.cdot.tag-work, .gdot.tag-work { background: #8b7bd0; }
+.cdot.tag-home, .gdot.tag-home { background: #6fa866; }
+.cdot.tag-c0, .gdot.tag-c0 { background: #d4789b; }
+.cdot.tag-c1, .gdot.tag-c1 { background: #5aa0b0; }
+.cdot.tag-c2, .gdot.tag-c2 { background: #d9a03f; }
+.cdot.tag-c3, .gdot.tag-c3 { background: #8b7bd0; }
+.cdot.tag-c4, .gdot.tag-c4 { background: #6fa866; }
+
+/* A folded category group, e.g. "Job Hunt · 11 tasks" */
+.tgroup-head { margin: 0; width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px 16px 10px 12px; text-align: left; }
+.tgroup-head:hover { background: #fdf8f3; }
+.gdot { width: 26px; height: 26px; border-radius: 9px; flex: none; display: grid; place-items: center; color: #fff; font-size: 12px; font-weight: 800; margin: 0 1px 0 3px; }
+.tgroup-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.tgroup-text b { font-size: 15px; font-weight: 700; }
+.tgroup-text small { font-size: 12.5px; font-weight: 600; color: var(--muted); margin-top: 1px; }
+.chev { font-size: 22px; color: var(--muted); transition: transform 0.2s; line-height: 1; }
+.tgroup.is-open .chev { transform: rotate(90deg); }
+.tgroup-items { background: #fdf9f5; border-top: 1px solid var(--line); padding-left: 14px; }
