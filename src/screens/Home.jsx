@@ -47,6 +47,22 @@ export default function Home() {
   const { items, save, remove, finish: finishItem, archive, syncError, retry, loading } = useStore()
   const [editing, setEditing] = useState(null)
   const [sheet, setSheet] = useState(null) // backpack | optional | reminders | thoughts | done | archive
+  // Calm shows only a little; Full lays everything out. Remembered on this device.
+  const [mode, setMode] = useState(() => {
+    try {
+      return localStorage.getItem('acorn-mode') === 'full' ? 'full' : 'calm'
+    } catch {
+      return 'calm'
+    }
+  })
+  useEffect(() => {
+    try {
+      localStorage.setItem('acorn-mode', mode)
+    } catch {
+      // private browsing: just don't remember
+    }
+  }, [mode])
+  const full = mode === 'full'
   const [showAllToday, setShowAllToday] = useState(false)
   const [openRoutines, setOpenRoutines] = useState(false)
   const [sureArchiveAll, setSureArchiveAll] = useState(false)
@@ -114,7 +130,7 @@ export default function Home() {
       : { pose: 'waving', line: `${todayCount} ${todayCount === 1 ? 'thing' : 'things'} for today. Everything else is safe in the backpack.` }
   const date = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })
 
-  const shownToday = showAllToday ? groups.today : groups.today.slice(0, TODAY_CAP)
+  const shownToday = full || showAllToday ? groups.today : groups.today.slice(0, TODAY_CAP)
   const hiddenToday = groups.today.length - shownToday.length
   const allOpen = [...groups.today, ...groups.routines, ...groups.backpack, ...groups.optional]
 
@@ -126,6 +142,14 @@ export default function Home() {
           <p className="eyebrow">{date}</p>
           <h1>{greeting()}, Harshita</h1>
           <p className="muted">{hero.line}</p>
+        </div>
+        <div className="mode-switch" role="radiogroup" aria-label="How much to show">
+          <button role="radio" aria-checked={!full} className={!full ? 'on' : ''} onClick={() => setMode('calm')}>
+            🌙 Calm
+          </button>
+          <button role="radio" aria-checked={full} className={full ? 'on' : ''} onClick={() => setMode('full')}>
+            ⚡ Full
+          </button>
         </div>
       </section>
 
@@ -154,7 +178,7 @@ export default function Home() {
         ) : (
           <>
             <TaskList list={shownToday} section="now" onDone={finish} onEdit={setEditing} />
-            {groups.today.length > TODAY_CAP && (
+            {!full && groups.today.length > TODAY_CAP && (
               <button className="link-btn more-today" onClick={() => setShowAllToday((v) => !v)}>
                 {showAllToday ? 'Show fewer' : `+ ${hiddenToday} more for today`}
               </button>
@@ -165,7 +189,7 @@ export default function Home() {
 
       {/* Routines: repeating things due today, folded into one row. */}
       {groups.routines.length > 0 && (
-        <section className={`routines ${openRoutines ? 'is-open' : ''}`}>
+        <section className={`routines ${openRoutines || full ? 'is-open' : ''}`}>
           <button className="routines-head" onClick={() => setOpenRoutines((v) => !v)} aria-expanded={openRoutines}>
             <span className="routines-icon" aria-hidden="true">↻</span>
             <span className="tgroup-text">
@@ -176,12 +200,41 @@ export default function Home() {
             </span>
             <span className="chev" aria-hidden="true">›</span>
           </button>
-          {openRoutines && <TaskList list={groups.routines} section="routines" onDone={finish} onEdit={setEditing} />}
+          {(openRoutines || full) && <TaskList list={groups.routines} section="routines" onDone={finish} onEdit={setEditing} />}
         </section>
       )}
 
-      {/* Everything else sits behind small buttons. */}
-      <nav className="quick" aria-label="More">
+      {full && (
+        <>
+          <FullSection title="🎒 Backpack" hint="not for today">
+            {groups.backpack.length === 0 ? (
+              <p className="empty">The backpack is empty.</p>
+            ) : (
+              <TaskList list={groups.backpack} section="soon" onDone={finish} onEdit={setEditing} onToday={toToday} byDay />
+            )}
+          </FullSection>
+          <FullSection title="🌿 If I feel like it" hint="no pressure">
+            {groups.optional.length === 0 ? (
+              <p className="empty">Nothing optional right now.</p>
+            ) : (
+              <TaskList list={groups.optional} section="someday" onDone={finish} onEdit={setEditing} onToday={toToday} />
+            )}
+          </FullSection>
+          <div className="full-pair">
+            <FullSection title="⏰ Reminders" hint="today" card>
+              <Reminders list={reminders} onEdit={setEditing} />
+            </FullSection>
+            <FullSection title="💭 Brain dump" hint="to sort" card>
+              <BrainDump list={thoughts} save={save} remove={remove} onEdit={setEditing} />
+            </FullSection>
+          </div>
+        </>
+      )}
+
+      {/* Calm: everything else sits behind small buttons. */}
+      <nav className={`quick ${full ? 'quick-full' : ''}`} aria-label="More">
+        {!full && (
+          <>
         <button className="quick-btn" onClick={() => setSheet('backpack')}>
           <span aria-hidden="true">🎒</span> Backpack <b>{groups.backpack.length}</b>
         </button>
@@ -194,6 +247,8 @@ export default function Home() {
         <button className="quick-btn" onClick={() => setSheet('thoughts')}>
           <span aria-hidden="true">💭</span> Brain dump <b>{thoughts.length}</b>
         </button>
+          </>
+        )}
         <button className="quick-btn done" onClick={() => setSheet('done')}>
           <span aria-hidden="true">✓</span> Done today <b>{doneToday.length}</b>
         </button>
@@ -263,6 +318,18 @@ export default function Home() {
       {editing && <EditSheet item={editing} onClose={() => setEditing(null)} />}
       {cheer && <Cheer key={cheer.key} pose={cheer.pose} words={cheer.words} onDone={() => setCheer(null)} />}
     </div>
+  )
+}
+
+function FullSection({ title, hint, card = false, children }) {
+  return (
+    <section className={`sec ${card ? 'full-card' : ''}`}>
+      <div className="sec-head">
+        <h2>{title}</h2>
+        <span className="muted">{hint}</span>
+      </div>
+      {children}
+    </section>
   )
 }
 
