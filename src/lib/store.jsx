@@ -30,6 +30,7 @@ const clean = ({ user_id, ...r }) => ({
   status: null,
   repeat: null,
   next_id: null,
+  archived_at: null,
   ...r,
   notes: r.notes || '',
   due_time: r.due_time ? r.due_time.slice(0, 5) : null,
@@ -188,6 +189,15 @@ export function StoreProvider({ session, children }) {
     [save, remove]
   )
 
+  // Archiving tucks tasks away without finishing or deleting them. Restoring brings them back as they were.
+  const archive = useCallback((list) => {
+    const at = new Date().toISOString()
+    ;(Array.isArray(list) ? list : [list]).forEach((it) => save({ ...it, archived_at: at }))
+  }, [save])
+  const restore = useCallback((list) => {
+    ;(Array.isArray(list) ? list : [list]).forEach((it) => save({ ...it, archived_at: null }))
+  }, [save])
+
   // Categories: Work and Home, any you've made, and any already used on a task.
   const [madeCats, setMadeCats] = useState(() => loadLocal(CATS_KEY, []))
   useEffect(() => localStorage.setItem(CATS_KEY, JSON.stringify(madeCats)), [madeCats])
@@ -222,6 +232,8 @@ export function StoreProvider({ session, children }) {
     remove,
     finish,
     undoFinish,
+    archive,
+    restore,
     categories,
     addCategory,
     syncError,
@@ -249,6 +261,7 @@ export function newItem(fields) {
     status: null,
     repeat: null,
     next_id: null,
+    archived_at: null,
     notes: '',
     due_date: null,
     due_time: null,

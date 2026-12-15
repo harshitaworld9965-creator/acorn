@@ -14,7 +14,7 @@ const KINDS = [
 ]
 
 export default function EditSheet({ item, onClose }) {
-  const { save, remove } = useStore()
+  const { save, remove, archive } = useStore()
   const [title, setTitle] = useState(item.title)
   const [kind, setKind] = useState(item.kind)
   const [urgency, setUrgency] = useState(item.urgency)
@@ -102,9 +102,14 @@ export default function EditSheet({ item, onClose }) {
             </button>
           </div>
         ) : (
-          <button type="button" className="link-btn" onClick={() => setSure(true)}>
-            Delete
-          </button>
+          <div className="edit-actions">
+            <button type="button" className="link-btn" onClick={() => (archive(item), onClose())}>
+              📦 Archive
+            </button>
+            <button type="button" className="link-btn" onClick={() => setSure(true)}>
+              Delete
+            </button>
+          </div>
         )}
       </form>
     </Sheet>

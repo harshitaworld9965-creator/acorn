@@ -9,6 +9,7 @@ import { NotesView } from '../components/Notes'
 import { pushReady, pushSupported, needsHomeScreen, turnOn as turnOnPush, turnOff as turnOffPush, refresh as refreshPush, sendTest as sendTestPush } from '../lib/push'
 import EditSheet from './EditSheet'
 import DoneSheet from './DoneSheet'
+import ArchiveSheet from './ArchiveSheet'
 
 // Where a task shows up:
 // - dated today or earlier, or deadline today or earlier → Now
@@ -38,9 +39,11 @@ function byWhen(a, b) {
 }
 
 export default function Home() {
-  const { items, save, remove, finish: finishItem, syncError, retry } = useStore()
+  const { items, save, remove, finish: finishItem, archive, syncError, retry } = useStore()
   const [editing, setEditing] = useState(null)
   const [showDone, setShowDone] = useState(false)
+  const [showArchive, setShowArchive] = useState(false)
+  const [sureArchiveAll, setSureArchiveAll] = useState(false)
   const [openSomeday, setOpenSomeday] = useState(false)
   const [cheer, setCheer] = useState(null)
   const [, tickClock] = useState(0)
@@ -53,7 +56,7 @@ export default function Home() {
   }, [])
 
   const groups = useMemo(() => {
-    const open = items.filter((it) => !it.done_at && it.kind === 'task')
+    const open = items.filter((it) => !it.done_at && !it.archived_at && it.kind === 'task')
     const g = { now: [], soon: [], someday: [] }
     open.forEach((it) => g[effectiveUrgency(it, today)].push(it))
     Object.values(g).forEach((list) => list.sort(byPriorityThenWhen))
@@ -61,13 +64,14 @@ export default function Home() {
   }, [items, today])
 
   const thoughts = useMemo(
-    () => items.filter((it) => it.kind === 'thought' && !it.done_at).sort((a, b) => (a.created_at < b.created_at ? 1 : -1)),
+    () => items.filter((it) => it.kind === 'thought' && !it.done_at && !it.archived_at).sort((a, b) => (a.created_at < b.created_at ? 1 : -1)),
     [items]
   )
   const reminders = useMemo(
-    () => items.filter((it) => !it.done_at && it.kind === 'task' && it.due_date && it.due_date <= today).sort(byWhen),
+    () => items.filter((it) => !it.done_at && !it.archived_at && it.kind === 'task' && it.due_date && it.due_date <= today).sort(byWhen),
     [items, today]
   )
+  const archived = useMemo(() => items.filter((it) => it.archived_at && !it.done_at), [items])
   const doneToday = useMemo(
     () => items.filter((it) => it.done_at && new Date(it.done_at).toDateString() === new Date().toDateString()),
     [items, today]
@@ -124,6 +128,35 @@ export default function Home() {
 
         <AddBar />
 
+        <div className="archive-bar">
+          {sureArchiveAll ? (
+            <div className="confirm">
+              <span>
+                Archive all {total} to-dos? They'll be tucked away, and you can bring them back any time.
+              </span>
+              <button className="chip danger" onClick={() => (archive([...groups.now, ...groups.soon, ...groups.someday]), setSureArchiveAll(false))}>
+                Archive all
+              </button>
+              <button className="chip" onClick={() => setSureArchiveAll(false)}>
+                Cancel
+              </button>
+            </div>
+          ) : (
+            <>
+              {total > 0 && (
+                <button className="link-btn small" onClick={() => setSureArchiveAll(true)}>
+                  Archive all to-dos
+                </button>
+              )}
+              {archived.length > 0 && (
+                <button className="link-btn small muted-link" onClick={() => setShowArchive(true)}>
+                  📦 Archived ({archived.length})
+                </button>
+              )}
+            </>
+          )}
+        </div>
+
         <Section u={now} list={groups.now} onDone={finish} onEdit={setEditing} empty="Nothing for right now. Breathe." />
 
         <div className="pair">
@@ -171,6 +204,7 @@ export default function Home() {
       </aside>
 
       {editing && <EditSheet item={editing} onClose={() => setEditing(null)} />}
+      {showArchive && <ArchiveSheet list={archived} onClose={() => setShowArchive(false)} />}
       {showDone && <DoneSheet done={doneToday} onClose={() => setShowDone(false)} />}
       {cheer && <Cheer key={cheer.key} pose={cheer.pose} words={cheer.words} onDone={() => setCheer(null)} />}
     </div>

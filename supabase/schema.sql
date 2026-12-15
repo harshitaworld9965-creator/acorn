@@ -24,6 +24,7 @@ alter table acorn_items add column if not exists status text;     -- 'todo', 'do
 alter table acorn_items add column if not exists deadline date;   -- optional deadline
 alter table acorn_items add column if not exists repeat text;     -- e.g. 'daily', 'weekly:1,3', 'monthly:15', 'every:3'
 alter table acorn_items add column if not exists next_id uuid;    -- the next repeat made when this one was ticked
+alter table acorn_items add column if not exists archived_at timestamptz; -- set when a task is archived (tucked away)
 
 alter table acorn_items enable row level security;
 
@@ -78,6 +79,7 @@ as $$
   join acorn_push_subs s on s.user_id = i.user_id
   where i.kind = 'task'
     and i.done_at is null
+    and i.archived_at is null
     and i.due_date is not null
     and i.due_time is not null
     and ((i.due_date + i.due_time) at time zone s.time_zone) <= now()
