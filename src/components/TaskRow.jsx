@@ -10,14 +10,17 @@ import { NotesView } from './Notes'
 // Tick the circle to finish it, tap the words to edit it.
 // `timeOnly` is used under a day heading (like "Tomorrow"), so the day isn't repeated.
 // `hideCategory` is used inside a category group, where the category is already the heading.
-export default function TaskRow({ item, onDone, onEdit, timeOnly = false, hideCategory = false }) {
+export default function TaskRow({ item, onDone, onEdit, onToday, timeOnly = false, hideCategory = false }) {
   const { categories } = useStore()
   const [leaving, setLeaving] = useState(false)
-  const past = isPast(item)
+  // Optional things never look late or urgent.
+  const gentle = item.optional
+  const past = !gentle && isPast(item)
   const cat = categories.find((c) => c.id === item.tag)
   const prio = PRIORITY.find((p) => p.id === item.priority)
   const status = item.status && item.status !== 'todo' ? STATUS.find((s) => s.id === item.status) : null
-  const deadline = deadlineInfo(item)
+  const deadlineRaw = deadlineInfo(item)
+  const deadline = deadlineRaw && gentle ? { ...deadlineRaw, level: '' } : deadlineRaw
   const repeat = repeatLabel(item.repeat)
   const when = timeOnly ? (item.due_time ? formatTime(item.due_time) : '') : dueLabel(item)
 
@@ -67,6 +70,11 @@ export default function TaskRow({ item, onDone, onEdit, timeOnly = false, hideCa
         )}
         <NotesView text={item.notes} clamp />
       </div>
+      {onToday && !item.repeat && (
+        <button className="to-today" onClick={() => onToday(item)} aria-label={`Move "${item.title}" to Today`}>
+          ☀️ Today
+        </button>
+      )}
     </li>
   )
 }

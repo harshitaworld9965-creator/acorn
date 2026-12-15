@@ -58,7 +58,7 @@ function withGroups(items) {
 }
 
 // A section's tasks, all in one card. `byDay` adds small day headings (used for Soon).
-export default function TaskList({ list, section, onDone, onEdit, byDay = false }) {
+export default function TaskList({ list, section, onDone, onEdit, onToday, byDay = false }) {
   const { categories } = useStore()
   const [open, toggle] = useOpenGroups()
   const today = todayKey()
@@ -80,7 +80,7 @@ export default function TaskList({ list, section, onDone, onEdit, byDay = false 
           <ul>
             {withGroups(b.items).map((e) => {
               if (e.type === 'task')
-                return <TaskRow key={e.item.id} item={e.item} onDone={onDone} onEdit={onEdit} timeOnly={byDay && b.key !== 'none'} />
+                return <TaskRow key={e.item.id} item={e.item} onDone={onDone} onEdit={onEdit} onToday={onToday} timeOnly={byDay && b.key !== 'none'} />
               const cat = categories.find((c) => c.id === e.tag)
               const gkey = `${section}:${b.key}:${e.tag}`
               const isOpen = open.has(gkey)
@@ -104,7 +104,7 @@ export default function TaskList({ list, section, onDone, onEdit, byDay = false 
                   {isOpen && (
                     <ul className="tgroup-items">
                       {e.items.map((it) => (
-                        <TaskRow key={it.id} item={it} onDone={onDone} onEdit={onEdit} timeOnly={byDay && b.key !== 'none'} hideCategory />
+                        <TaskRow key={it.id} item={it} onDone={onDone} onEdit={onEdit} onToday={onToday} timeOnly={byDay && b.key !== 'none'} hideCategory />
                       ))}
                     </ul>
                   )}

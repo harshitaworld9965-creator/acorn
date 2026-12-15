@@ -1,5 +1,5 @@
 export const URGENCY = [
-  { id: 'now', label: 'Now', emoji: '🔥', hint: 'needs doing today' },
+  { id: 'now', label: 'Today', emoji: '☀️', hint: 'just these' },
   { id: 'soon', label: 'Soon', emoji: '🌤', hint: 'this week' },
   { id: 'someday', label: 'Someday', emoji: '🌙', hint: 'no rush' },
 ]

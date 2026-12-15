@@ -1,32 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from '../lib/store'
-import { URGENCY } from '../lib/constants'
-import { todayKey, greeting, formatTime, isPast, calendarLink, dueLabel, daysBetween } from '../lib/dates'
+import { todayKey, greeting, formatTime, isPast, calendarLink, dueLabel } from '../lib/dates'
 import AddBar from '../components/AddBar'
 import TaskList from '../components/TaskList'
 import Cheer from '../components/Cheer'
+import Sheet from '../components/Sheet'
 import { NotesView } from '../components/Notes'
 import { pushReady, pushSupported, needsHomeScreen, turnOn as turnOnPush, turnOff as turnOffPush, refresh as refreshPush, sendTest as sendTestPush } from '../lib/push'
 import EditSheet from './EditSheet'
 import DoneSheet from './DoneSheet'
 import ArchiveSheet from './ArchiveSheet'
 
-// Where a task shows up:
-// - dated today or earlier, or deadline today or earlier → Now
-// - a repeating task on any later day → Soon, then it moves into Now on its day
-// - any other task dated in the next 7 days → Soon; further ahead → Someday
-// - no date → wherever you put it
-function effectiveUrgency(it, today) {
-  if ((it.due_date && it.due_date <= today) || (it.deadline && it.deadline <= today)) return 'now'
-  if (it.due_date && it.repeat) return 'soon'
-  if (it.due_date) return daysBetween(today, it.due_date) <= 7 ? 'soon' : 'someday'
-  return it.urgency
-}
+// How many things Today shows before folding the rest away.
+const TODAY_CAP = 3
+// Optional tasks nobody has touched for this long tuck themselves into the archive.
+const OPTIONAL_FADE_DAYS = 14
 
 const PRIO_RANK = { high: 0, medium: 1, low: 3 }
 const rank = (it) => PRIO_RANK[it.priority] ?? 2
 
-// Sort: higher priority first, then things with a time (earliest first), then dated things, then newest added.
 function byPriorityThenWhen(a, b) {
   return rank(a) - rank(b) || byWhen(a, b)
 }
@@ -38,13 +30,26 @@ function byWhen(a, b) {
   return a.created_at < b.created_at ? 1 : -1
 }
 
+// Where each open task lives:
+// - optional: the "If I feel like it" drawer, whatever its date
+// - a repeating task on its day (or missed): Routines
+// - dated today or earlier, deadline today or earlier, or put in Today on purpose: Today
+// - everything else: the Backpack
+function placeOf(it, today) {
+  if (it.optional) return 'optional'
+  if (it.repeat) return it.due_date && it.due_date <= today ? 'routines' : 'backpack'
+  if ((it.due_date && it.due_date <= today) || (it.deadline && it.deadline <= today)) return 'today'
+  if (it.due_date) return 'backpack'
+  return it.urgency === 'now' ? 'today' : 'backpack'
+}
+
 export default function Home() {
-  const { items, save, remove, finish: finishItem, archive, syncError, retry } = useStore()
+  const { items, save, remove, finish: finishItem, archive, syncError, retry, loading } = useStore()
   const [editing, setEditing] = useState(null)
-  const [showDone, setShowDone] = useState(false)
-  const [showArchive, setShowArchive] = useState(false)
+  const [sheet, setSheet] = useState(null) // backpack | optional | reminders | thoughts | done | archive
+  const [showAllToday, setShowAllToday] = useState(false)
+  const [openRoutines, setOpenRoutines] = useState(false)
   const [sureArchiveAll, setSureArchiveAll] = useState(false)
-  const [openSomeday, setOpenSomeday] = useState(false)
   const [cheer, setCheer] = useState(null)
   const [, tickClock] = useState(0)
   const today = todayKey()
@@ -57,20 +62,30 @@ export default function Home() {
 
   const groups = useMemo(() => {
     const open = items.filter((it) => !it.done_at && !it.archived_at && it.kind === 'task')
-    const g = { now: [], soon: [], someday: [] }
-    open.forEach((it) => g[effectiveUrgency(it, today)].push(it))
+    const g = { today: [], routines: [], backpack: [], optional: [] }
+    open.forEach((it) => g[placeOf(it, today)].push(it))
     Object.values(g).forEach((list) => list.sort(byPriorityThenWhen))
     return g
   }, [items, today])
+
+  // Optional things left untouched for two weeks quietly tuck themselves away.
+  useEffect(() => {
+    if (loading) return
+    const cutoff = Date.now() - OPTIONAL_FADE_DAYS * 86400000
+    const stale = groups.optional.filter((it) => new Date(it.updated_at || it.created_at).getTime() < cutoff)
+    if (stale.length) archive(stale)
+  }, [groups.optional, archive, loading])
 
   const thoughts = useMemo(
     () => items.filter((it) => it.kind === 'thought' && !it.done_at && !it.archived_at).sort((a, b) => (a.created_at < b.created_at ? 1 : -1)),
     [items]
   )
   const reminders = useMemo(
-    () => items.filter((it) => !it.done_at && !it.archived_at && it.kind === 'task' && it.due_date && it.due_date <= today).sort(byWhen),
+    () => items.filter((it) => !it.done_at && !it.archived_at && !it.optional && it.kind === 'task' && it.due_date && it.due_date <= today).sort(byWhen),
     [items, today]
   )
+  // Only reminders still to come today count on the button, so it doesn't shout about past ones.
+  const upcoming = reminders.filter((it) => it.due_date === today && it.due_time && !isPast(it)).length
   const archived = useMemo(() => items.filter((it) => it.archived_at && !it.done_at), [items])
   const doneToday = useMemo(
     () => items.filter((it) => it.done_at && new Date(it.done_at).toDateString() === new Date().toDateString()),
@@ -84,156 +99,176 @@ export default function Home() {
     },
     [finishItem]
   )
+  // Bring something into Today. A future date moves to today so it actually shows up.
+  const toToday = useCallback(
+    (it) => save({ ...it, urgency: 'now', optional: false, due_date: it.due_date && it.due_date > today ? today : it.due_date }),
+    [save, today]
+  )
 
   useReminderNudges(reminders, setCheer)
 
-  // Which hedgehog says hello depends on the day.
-  const nowCount = groups.now.length
-  const total = nowCount + groups.soon.length + groups.someday.length
+  const todayCount = groups.today.length
   const hero =
-    total === 0
-      ? { pose: 'sleepy', line: 'Nothing waiting. Rest is allowed.' }
-      : nowCount === 0
-        ? { pose: 'sleepy', line: 'Nothing urgent today. Everything is safe in the backpack.' }
-        : nowCount > 5
-          ? { pose: 'busy', line: `Busy day, ${nowCount} things for now. One at a time, we've got this.` }
-          : { pose: 'waving', line: `${nowCount} ${nowCount === 1 ? 'thing' : 'things'} for now. Everything else is safe in the backpack.` }
-
+    todayCount === 0
+      ? { pose: 'sleepy', line: groups.routines.length ? 'Just your routines today. Nothing else needed.' : 'Nothing for today. Rest is allowed.' }
+      : { pose: 'waving', line: `${todayCount} ${todayCount === 1 ? 'thing' : 'things'} for today. Everything else is safe in the backpack.` }
   const date = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })
-  const [now, soon, someday] = URGENCY
+
+  const shownToday = showAllToday ? groups.today : groups.today.slice(0, TODAY_CAP)
+  const hiddenToday = groups.today.length - shownToday.length
+  const allOpen = [...groups.today, ...groups.routines, ...groups.backpack, ...groups.optional]
 
   return (
-    <div className="home">
-      <main className="main">
-        <section className="hero">
-          <img src={`/hedgehog/${hero.pose}.webp`} alt="" key={hero.pose} />
-          <div>
-            <p className="eyebrow">{date}</p>
-            <h1>{greeting()}, Harshita</h1>
-            <p className="muted">{hero.line}</p>
-          </div>
-        </section>
-
-        {syncError && (
-          <div className="sync-note" role="alert">
-            <p>
-              <b>Couldn't save to the cloud yet.</b> Your things are safe on this device and will be sent once this is fixed.
-              <small>{syncError}</small>
-            </p>
-            <button className="chip" onClick={retry}>
-              Try again
-            </button>
-          </div>
-        )}
-
-        <AddBar />
-
-        <div className="archive-bar">
-          {sureArchiveAll ? (
-            <div className="confirm">
-              <span>
-                Archive all {total} to-dos? They'll be tucked away, and you can bring them back any time.
-              </span>
-              <button className="chip danger" onClick={() => (archive([...groups.now, ...groups.soon, ...groups.someday]), setSureArchiveAll(false))}>
-                Archive all
-              </button>
-              <button className="chip" onClick={() => setSureArchiveAll(false)}>
-                Cancel
-              </button>
-            </div>
-          ) : (
-            <>
-              {total > 0 && (
-                <button className="link-btn small" onClick={() => setSureArchiveAll(true)}>
-                  Archive all to-dos
-                </button>
-              )}
-              {archived.length > 0 && (
-                <button className="link-btn small muted-link" onClick={() => setShowArchive(true)}>
-                  📦 Archived ({archived.length})
-                </button>
-              )}
-            </>
-          )}
+    <div className="calm">
+      <section className="hero">
+        <img src={`/hedgehog/${hero.pose}.webp`} alt="" key={hero.pose} />
+        <div>
+          <p className="eyebrow">{date}</p>
+          <h1>{greeting()}, Harshita</h1>
+          <p className="muted">{hero.line}</p>
         </div>
+      </section>
 
-        <Section u={now} list={groups.now} onDone={finish} onEdit={setEditing} empty="Nothing for right now. Breathe." />
+      {syncError && (
+        <div className="sync-note" role="alert">
+          <p>
+            <b>Couldn't save to the cloud yet.</b> Your things are safe on this device and will be sent once this is fixed.
+            <small>{syncError}</small>
+          </p>
+          <button className="chip" onClick={retry}>
+            Try again
+          </button>
+        </div>
+      )}
 
-        <div className="pair">
-          <Section u={soon} list={groups.soon} onDone={finish} onEdit={setEditing} empty="Nothing for this week yet." byDay />
-          <section className="sec">
-            <div className="sec-head">
-              <h2>
-                {someday.emoji} {someday.label}
-              </h2>
-              <span className="muted">{someday.hint}</span>
-            </div>
-            {groups.someday.length === 0 ? (
-              <p className="empty">Nothing parked here.</p>
-            ) : openSomeday ? (
-              <>
-                <TaskList list={groups.someday} section="someday" onDone={finish} onEdit={setEditing} />
-                <button className="link-btn" onClick={() => setOpenSomeday(false)}>
-                  Fold away
-                </button>
-              </>
-            ) : (
-              <button className="parked" onClick={() => setOpenSomeday(true)}>
-                <span>
-                  {groups.someday.length} {groups.someday.length === 1 ? 'thing' : 'things'} parked safely
-                </span>
-                <span className="muted">Show ›</span>
+      <AddBar />
+
+      {/* Today: only a few things, on purpose. */}
+      <section className="sec">
+        <div className="sec-head">
+          <h2>☀️ Today</h2>
+          <span className="muted">just these</span>
+        </div>
+        {todayCount === 0 ? (
+          <p className="empty">Nothing for today. Pick something from the backpack when you're ready, or rest.</p>
+        ) : (
+          <>
+            <TaskList list={shownToday} section="now" onDone={finish} onEdit={setEditing} />
+            {groups.today.length > TODAY_CAP && (
+              <button className="link-btn more-today" onClick={() => setShowAllToday((v) => !v)}>
+                {showAllToday ? 'Show fewer' : `+ ${hiddenToday} more for today`}
               </button>
             )}
-          </section>
-        </div>
-      </main>
+          </>
+        )}
+      </section>
 
-      <aside className="side">
-        <Reminders list={reminders} onEdit={setEditing} />
-        <BrainDump list={thoughts} save={save} remove={remove} onEdit={setEditing} />
-        <button className="done-card" onClick={() => setShowDone(true)}>
-          <img src="/hedgehog/cheering.webp" alt="" />
-          <span>
-            <b>
-              {doneToday.length} done today
-            </b>
-            <small>{doneToday.length ? 'Every little one counts. Tap to see.' : 'No pressure. Tick one when you can.'}</small>
-          </span>
+      {/* Routines: repeating things due today, folded into one row. */}
+      {groups.routines.length > 0 && (
+        <section className={`routines ${openRoutines ? 'is-open' : ''}`}>
+          <button className="routines-head" onClick={() => setOpenRoutines((v) => !v)} aria-expanded={openRoutines}>
+            <span className="routines-icon" aria-hidden="true">↻</span>
+            <span className="tgroup-text">
+              <b>Routines</b>
+              <small>
+                {groups.routines.length} for today · tick them as you go
+              </small>
+            </span>
+            <span className="chev" aria-hidden="true">›</span>
+          </button>
+          {openRoutines && <TaskList list={groups.routines} section="routines" onDone={finish} onEdit={setEditing} />}
+        </section>
+      )}
+
+      {/* Everything else sits behind small buttons. */}
+      <nav className="quick" aria-label="More">
+        <button className="quick-btn" onClick={() => setSheet('backpack')}>
+          <span aria-hidden="true">🎒</span> Backpack <b>{groups.backpack.length}</b>
         </button>
-      </aside>
+        <button className="quick-btn" onClick={() => setSheet('optional')}>
+          <span aria-hidden="true">🌿</span> If I feel like it <b>{groups.optional.length}</b>
+        </button>
+        <button className="quick-btn" onClick={() => setSheet('reminders')}>
+          <span aria-hidden="true">⏰</span> Reminders {upcoming > 0 && <b>{upcoming} later</b>}
+        </button>
+        <button className="quick-btn" onClick={() => setSheet('thoughts')}>
+          <span aria-hidden="true">💭</span> Brain dump <b>{thoughts.length}</b>
+        </button>
+        <button className="quick-btn done" onClick={() => setSheet('done')}>
+          <span aria-hidden="true">✓</span> Done today <b>{doneToday.length}</b>
+        </button>
+      </nav>
 
+      <div className="archive-bar">
+        {sureArchiveAll ? (
+          <div className="confirm">
+            <span>Archive all {allOpen.length} to-dos? They'll be tucked away, and you can bring them back any time.</span>
+            <button className="chip danger" onClick={() => (archive(allOpen), setSureArchiveAll(false))}>
+              Archive all
+            </button>
+            <button className="chip" onClick={() => setSureArchiveAll(false)}>
+              Cancel
+            </button>
+          </div>
+        ) : (
+          <>
+            {allOpen.length > 0 && (
+              <button className="link-btn small muted-link" onClick={() => setSureArchiveAll(true)}>
+                Archive all to-dos
+              </button>
+            )}
+            {archived.length > 0 && (
+              <button className="link-btn small muted-link" onClick={() => setSheet('archive')}>
+                📦 Archived ({archived.length})
+              </button>
+            )}
+          </>
+        )}
+      </div>
+
+      {sheet === 'backpack' && (
+        <Sheet title="🎒 Backpack" onClose={() => setSheet(null)}>
+          <p className="muted small sheet-intro">Everything that isn't for today. Tap "Today" to bring one out.</p>
+          {groups.backpack.length === 0 ? (
+            <p className="empty">The backpack is empty.</p>
+          ) : (
+            <TaskList list={groups.backpack} section="soon" onDone={finish} onEdit={setEditing} onToday={toToday} byDay />
+          )}
+        </Sheet>
+      )}
+      {sheet === 'optional' && (
+        <Sheet title="🌿 If I feel like it" onClose={() => setSheet(null)}>
+          <p className="muted small sheet-intro">
+            No pressure here: nothing turns red and nothing pings you. Things left untouched for {OPTIONAL_FADE_DAYS} days tuck themselves into the archive.
+          </p>
+          {groups.optional.length === 0 ? (
+            <p className="empty">Nothing optional right now. Tap 🌿 Optional when adding a task.</p>
+          ) : (
+            <TaskList list={groups.optional} section="someday" onDone={finish} onEdit={setEditing} onToday={toToday} />
+          )}
+        </Sheet>
+      )}
+      {sheet === 'reminders' && (
+        <Sheet title="⏰ Reminders" onClose={() => setSheet(null)}>
+          <Reminders list={reminders} onEdit={setEditing} />
+        </Sheet>
+      )}
+      {sheet === 'thoughts' && (
+        <Sheet title="💭 Brain dump" onClose={() => setSheet(null)}>
+          <BrainDump list={thoughts} save={save} remove={remove} onEdit={setEditing} />
+        </Sheet>
+      )}
+      {sheet === 'done' && <DoneSheet done={doneToday} onClose={() => setSheet(null)} />}
+      {sheet === 'archive' && <ArchiveSheet list={archived} onClose={() => setSheet(null)} />}
       {editing && <EditSheet item={editing} onClose={() => setEditing(null)} />}
-      {showArchive && <ArchiveSheet list={archived} onClose={() => setShowArchive(false)} />}
-      {showDone && <DoneSheet done={doneToday} onClose={() => setShowDone(false)} />}
       {cheer && <Cheer key={cheer.key} pose={cheer.pose} words={cheer.words} onDone={() => setCheer(null)} />}
     </div>
   )
 }
 
-function Section({ u, list, onDone, onEdit, empty, byDay = false }) {
-  return (
-    <section className={`sec sec-${u.id}`}>
-      <div className="sec-head">
-        <h2>
-          {u.emoji} {u.label}
-        </h2>
-        <span className="muted">{u.hint}</span>
-      </div>
-      {list.length === 0 ? (
-        <p className="empty">{empty}</p>
-      ) : (
-        <TaskList list={list} section={u.id} onDone={onDone} onEdit={onEdit} byDay={byDay} />
-      )}
-    </section>
-  )
-}
-
 function Reminders({ list, onEdit }) {
   return (
-    <section className="card">
-      <img className="card-art" src="/hedgehog/clock.webp" alt="" />
-      <h3>Reminders today</h3>
+    <div className="sheet-section">
       <p className="muted small">{pushReady ? 'Things with a time ping you when it arrives.' : 'Tap 📅 to add one to your calendar, so your phone reminds you.'}</p>
       {list.length === 0 ? (
         <p className="empty">Nothing with a date today.</p>
@@ -257,7 +292,7 @@ function Reminders({ list, onEdit }) {
         </ul>
       )}
       <Notify />
-    </section>
+    </div>
   )
 }
 
@@ -342,10 +377,8 @@ function Notify() {
 function BrainDump({ list, save, remove, onEdit }) {
   const [sorting, setSorting] = useState(null)
   return (
-    <section className="card">
-      <img className="card-art" src="/hedgehog/thinking.webp" alt="" />
-      <h3>Brain dump</h3>
-      <p className="muted small">Thoughts waiting to be sorted</p>
+    <div className="sheet-section">
+      <p className="muted small">Thoughts waiting to be sorted. "Sort" turns one into a task.</p>
       {list.length === 0 ? (
         <p className="empty">Your head is clear for now.</p>
       ) : (
@@ -365,11 +398,15 @@ function BrainDump({ list, save, remove, onEdit }) {
               </div>
               {sorting === it.id && (
                 <div className="sort-row">
-                  {URGENCY.map((u) => (
-                    <button key={u.id} className="chip" onClick={() => (save({ ...it, kind: 'task', urgency: u.id }), setSorting(null))}>
-                      {u.emoji} {u.label}
-                    </button>
-                  ))}
+                  <button className="chip" onClick={() => (save({ ...it, kind: 'task', urgency: 'now' }), setSorting(null))}>
+                    ☀️ Today
+                  </button>
+                  <button className="chip" onClick={() => (save({ ...it, kind: 'task', urgency: 'soon' }), setSorting(null))}>
+                    🎒 Backpack
+                  </button>
+                  <button className="chip" onClick={() => (save({ ...it, kind: 'task', urgency: 'someday', optional: true }), setSorting(null))}>
+                    🌿 Optional
+                  </button>
                   <button className="chip danger" onClick={() => remove(it.id)}>
                     Let it go
                   </button>
@@ -379,7 +416,7 @@ function BrainDump({ list, save, remove, onEdit }) {
           ))}
         </ul>
       )}
-    </section>
+    </div>
   )
 }
 

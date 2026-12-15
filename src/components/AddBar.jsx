@@ -1,74 +1,74 @@
 import { useRef, useState } from 'react'
 import { useStore, newItem } from '../lib/store'
-import { URGENCY } from '../lib/constants'
 import { todayKey, isTouch } from '../lib/dates'
-import Chips from './Chips'
 import { NotesEditor } from './Notes'
 import { firstDate } from '../lib/repeat'
 import { CategoryPicker, ExtraFields } from './Pickers'
 
 const NO_EXTRAS = { priority: null, status: null, deadline: null, repeat: null }
 
-const KINDS = [
-  { id: 'task', label: 'Task' },
-  { id: 'thought', label: 'Thought' },
-]
-
-// One box for everything. The extra options only show up once you start typing.
+// One box for everything. Just type and Add: it goes into the backpack.
+// A few small switches appear while typing; everything else hides behind "More".
 export default function AddBar() {
   const { save } = useStore()
   const [title, setTitle] = useState('')
   const [kind, setKind] = useState('task')
-  const [urgency, setUrgency] = useState('now')
+  const [where, setWhere] = useState('backpack') // backpack | today | optional
+  const [more, setMore] = useState(false)
   const [tag, setTag] = useState(null)
   const [withDate, setWithDate] = useState(false)
   const [date, setDate] = useState(todayKey())
   const [time, setTime] = useState('')
-  const [withNotes, setWithNotes] = useState(false)
   const [notes, setNotes] = useState('')
-  const [withMore, setWithMore] = useState(false)
   const [extras, setExtras] = useState(NO_EXTRAS)
   const [flash, setFlash] = useState('')
   const input = useRef(null)
   const open = title.trim().length > 0
+
+  function reset() {
+    setTitle('')
+    setKind('task')
+    setWhere('backpack')
+    setMore(false)
+    setTag(null)
+    setWithDate(false)
+    setDate(todayKey())
+    setTime('')
+    setNotes('')
+    setExtras(NO_EXTRAS)
+  }
 
   function add(e) {
     e.preventDefault()
     const t = title.trim()
     if (!t) return input.current?.focus()
     const isTask = kind === 'task'
-    const ex = isTask && withMore ? extras : NO_EXTRAS
-    // A repeating task needs a date to count from, so it starts today if none was picked.
-    const dueDate = isTask && withDate ? date : ex.repeat ? firstDate(ex.repeat) : null
+    const ex = isTask && more ? extras : NO_EXTRAS
+    const dueDate = isTask && more && withDate ? date : ex.repeat ? firstDate(ex.repeat) : null
     save(
       newItem({
         title: t,
-        notes: withNotes ? notes.replace(/\s+$/, '') : '',
+        notes: more ? notes.replace(/\s+$/, '') : '',
         kind,
-        urgency: isTask ? urgency : 'someday',
-        tag: isTask ? tag : null,
+        urgency: !isTask ? 'someday' : where === 'today' ? 'now' : where === 'optional' ? 'someday' : 'soon',
+        optional: isTask && where === 'optional',
+        tag: isTask && more ? tag : null,
         due_date: dueDate,
-        due_time: isTask && withDate && time ? time : null,
+        due_time: isTask && more && withDate && time ? time : null,
         ...ex,
       })
     )
-    setTitle('')
-    setKind('task')
-    setUrgency('now')
-    setTag(null)
-    setWithDate(false)
-    setWithNotes(false)
-    setNotes('')
-    setWithMore(false)
-    setExtras(NO_EXTRAS)
-    setTime('')
-    setDate(todayKey())
-    setFlash(isTask ? 'Added 🌰' : 'Saved in the brain dump')
-    setTimeout(() => setFlash(''), 1600)
+    setFlash(
+      !isTask ? 'Saved in the brain dump 💭' : where === 'today' ? 'Added to Today ☀️' : where === 'optional' ? 'Saved as optional 🌿' : 'Tucked into the backpack 🎒'
+    )
+    setTimeout(() => setFlash(''), 1800)
+    reset()
     // On a laptop the box stays ready for the next one; on a phone or tablet the keyboard closes.
     if (isTouch()) input.current?.blur()
     else input.current?.focus()
   }
+
+  const pick = (w) => setWhere(where === w ? 'backpack' : w)
 
   return (
     <form className={`add ${open ? 'is-open' : ''}`} onSubmit={add}>
@@ -77,7 +77,7 @@ export default function AddBar() {
           ref={input}
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          placeholder="Drop anything here… a task, a reminder, a thought"
+          placeholder="Drop anything here…"
           aria-label="New task or thought"
           enterKeyHint="done"
         />
@@ -87,55 +87,57 @@ export default function AddBar() {
       </div>
       {flash && !open && <p className="add-flash">{flash}</p>}
       {open && (
-        <div className="add-options">
-          <Chips label="Type" options={KINDS} value={kind} onChange={setKind} />
-          {kind === 'task' && (
+        <div className="add-simple">
+          {kind === 'task' ? (
             <>
-              <span className="divider" aria-hidden="true" />
-              <Chips label="How urgent" options={URGENCY} value={urgency} onChange={setUrgency} />
-              <span className="divider" aria-hidden="true" />
-              <CategoryPicker value={tag} onChange={setTag} />
-              <span className="divider" aria-hidden="true" />
-              {withDate ? (
-                <span className="date-pick">
-                  <input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Date" />
-                  <input type="time" value={time} onChange={(e) => setTime(e.target.value)} aria-label="Time (optional)" />
-                  <button type="button" className="chip" onClick={() => setWithDate(false)} aria-label="Remove date">
-                    ✕
-                  </button>
-                </span>
-              ) : (
-                <button type="button" className="chip ghost" onClick={() => setWithDate(true)}>
-                  + Date &amp; time
-                </button>
-              )}
+              <button type="button" className={`chip ${where === 'today' ? 'on' : ''}`} aria-pressed={where === 'today'} onClick={() => pick('today')}>
+                ☀️ Today
+              </button>
+              <button type="button" className={`chip ${where === 'optional' ? 'on' : ''}`} aria-pressed={where === 'optional'} onClick={() => pick('optional')}>
+                🌿 Optional
+              </button>
+              <button type="button" className="chip ghost" onClick={() => setKind('thought')}>
+                💭 It's a thought
+              </button>
             </>
-          )}
-          {kind === 'task' && !withMore && (
-            <button type="button" className="chip ghost" onClick={() => setWithMore(true)}>
-              + Priority, deadline, repeat…
+          ) : (
+            <button type="button" className="chip on" onClick={() => setKind('task')}>
+              💭 Thought · tap to make it a task
             </button>
           )}
-          {kind === 'thought' && <span className="hint">Thoughts wait in the brain dump until you sort them.</span>}
-          {!withNotes && (
-            <button type="button" className="chip ghost" onClick={() => setWithNotes(true)}>
-              + Notes
+          {kind === 'task' && (
+            <button type="button" className="chip ghost" onClick={() => setMore((v) => !v)} aria-expanded={more}>
+              {more ? 'Less' : 'More…'}
             </button>
           )}
-          {kind === 'task' && withMore && (
+          {kind === 'task' && where === 'backpack' && !more && <span className="hint">Goes into the backpack.</span>}
+          {kind === 'task' && more && (
             <div className="add-more">
+              <div className="field">
+                <span>Category</span>
+                <CategoryPicker value={tag} onChange={setTag} />
+              </div>
+              <div className="field">
+                <span>Date &amp; time</span>
+                {withDate ? (
+                  <span className="date-pick">
+                    <input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Date" />
+                    <input type="time" value={time} onChange={(e) => setTime(e.target.value)} aria-label="Time (optional)" />
+                    <button type="button" className="chip" onClick={() => setWithDate(false)} aria-label="Remove date">
+                      ✕
+                    </button>
+                  </span>
+                ) : (
+                  <button type="button" className="chip ghost" onClick={() => setWithDate(true)}>
+                    + Add a date
+                  </button>
+                )}
+              </div>
               <ExtraFields value={extras} onChange={setExtras} date={withDate ? date : null} />
-              <button type="button" className="link-btn small" onClick={() => (setWithMore(false), setExtras(NO_EXTRAS))}>
-                Remove these
-              </button>
-            </div>
-          )}
-          {withNotes && (
-            <div className="add-notes">
-              <NotesEditor value={notes} onChange={setNotes} autoFocus />
-              <button type="button" className="link-btn small" onClick={() => (setWithNotes(false), setNotes(''))}>
-                Remove notes
-              </button>
+              <div className="field">
+                <span>Notes</span>
+                <NotesEditor value={notes} onChange={setNotes} />
+              </div>
             </div>
           )}
         </div>

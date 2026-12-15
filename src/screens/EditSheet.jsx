@@ -3,10 +3,15 @@ import Sheet from '../components/Sheet'
 import Chips from '../components/Chips'
 import { NotesEditor } from '../components/Notes'
 import { useStore } from '../lib/store'
-import { URGENCY } from '../lib/constants'
 import { CategoryPicker, ExtraFields } from '../components/Pickers'
 import { firstDate } from '../lib/repeat'
 import { todayKey, isTouch } from '../lib/dates'
+
+const PLACES = [
+  { id: 'today', label: 'Today', emoji: '☀️' },
+  { id: 'backpack', label: 'Backpack', emoji: '🎒' },
+  { id: 'optional', label: 'Optional', emoji: '🌿' },
+]
 
 const KINDS = [
   { id: 'task', label: 'Task' },
@@ -28,6 +33,7 @@ export default function EditSheet({ item, onClose }) {
     deadline: item.deadline || null,
     repeat: item.repeat || null,
   })
+  const [optional, setOptional] = useState(Boolean(item.optional))
   const [sure, setSure] = useState(false)
 
   function submit(e) {
@@ -40,7 +46,9 @@ export default function EditSheet({ item, onClose }) {
       title: title.trim(),
       notes: notes.replace(/\s+$/, ''),
       kind,
-      urgency,
+      // Optional things live in their own drawer, never in Today.
+      urgency: kind === 'task' && optional && urgency === 'now' ? 'someday' : urgency,
+      optional: kind === 'task' && optional,
       tag: kind === 'task' ? tag : null,
       due_date: isTask && date ? date : ex.repeat ? firstDate(ex.repeat) : null,
       due_time: isTask && date && time ? time : null,
@@ -64,8 +72,16 @@ export default function EditSheet({ item, onClose }) {
         {kind === 'task' && (
           <>
             <div className="field">
-              <span>How urgent</span>
-              <Chips label="How urgent" options={URGENCY} value={urgency} onChange={setUrgency} />
+              <span>Where it lives</span>
+              <Chips
+                label="Where it lives"
+                options={PLACES}
+                value={optional ? 'optional' : urgency === 'now' ? 'today' : 'backpack'}
+                onChange={(p) => {
+                  setOptional(p === 'optional')
+                  setUrgency(p === 'today' ? 'now' : p === 'optional' ? 'someday' : 'soon')
+                }}
+              />
             </div>
             <div className="field">
               <span>Category</span>
